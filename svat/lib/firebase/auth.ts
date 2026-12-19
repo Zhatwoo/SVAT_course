@@ -1,10 +1,12 @@
 import {
+  confirmPasswordReset,
   createUserWithEmailAndPassword,
   deleteUser,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updateProfile,
+  verifyPasswordResetCode,
   type User,
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
@@ -246,6 +248,20 @@ export async function resetPassword(email: string) {
   }
 
   await sendPasswordResetEmail(getClientAuth(), normalizedEmail);
+}
+
+export async function verifyResetCode(code: string): Promise<string> {
+  if (!isFirebaseConfigured()) {
+    throw new Error(FIREBASE_SETUP_MESSAGE);
+  }
+  return verifyPasswordResetCode(getClientAuth(), code);
+}
+
+export async function confirmResetPassword(code: string, newPassword: string): Promise<void> {
+  if (!isFirebaseConfigured()) {
+    throw new Error(FIREBASE_SETUP_MESSAGE);
+  }
+  await confirmPasswordReset(getClientAuth(), code, newPassword);
 }
 
 export async function signOut() {
