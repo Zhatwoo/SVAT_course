@@ -43,6 +43,23 @@ export async function POST(request: NextRequest) {
     }
 
     const episodeData = episodeSnap.data();
+
+    // Same private-course check as studentCanViewCourseById in firestore.rules.
+    if (!isAdmin) {
+      const courseId = episodeData?.courseId as string | undefined;
+      const course = courseId
+        ? (await getAdminDb().collection("courses").doc(courseId).get()).data()
+        : undefined;
+      const allowed =
+        course &&
+        (course.isPrivate !== true ||
+          (decoded.email &&
+            course.allowedEmails?.includes(decoded.email.toLowerCase())));
+      if (!allowed) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+
     const secureVideoPath = episodeData?.secureVideoPath as string | undefined;
     if (!secureVideoPath) {
       return NextResponse.json({ error: "No secure video configured" }, { status: 404 });

@@ -13,13 +13,14 @@ import {
   subscribeUserProgress,
 } from "@/lib/firestore/progress";
 import { getYouTubeThumbnail } from "@/lib/youtube";
-import type { Course, Episode, UserProgress } from "@/lib/types";
+import type { Course, Episode, EpisodeWithStatus, UserProgress } from "@/lib/types";
 
 export type CourseWithProgress = Course & {
   progressPercent: number;
   completedEpisodes: number;
   totalEpisodes: number;
   currentEpisodeTitle?: string;
+  lessons: EpisodeWithStatus[];
   courseHref: string;
   displayThumbnail?: string;
 };
@@ -40,7 +41,7 @@ export function getCategoryIcon(category: string) {
 }
 
 export function useDashboardCourses() {
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const [courses, setCourses] = useState<Course[]>([]);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [progress, setProgress] = useState<UserProgress[]>([]);
@@ -53,18 +54,29 @@ export function useDashboardCourses() {
       setProgress([]);
       return;
     }
+    // Role, enrollment and blocked state are unknown until the profile loads.
+    if (authLoading) return;
 
     let active = true;
 
     async function load() {
       setLoading(true);
       setError(null);
+      const isAdmin = profile?.role === "admin";
+      let step = "enrollment";
       try {
-        if (user && !hasValidEnrollment(profile?.accessCodeUsed)) {
+        if (!isAdmin && profile?.isBlocked) {
+          setCourses([]);
+          setEpisodes([]);
+          setError("Naka-block ang account mo. Kontakin ang admin para ma-unblock.");
+          return;
+        }
+        if (user && !isAdmin && !hasValidEnrollment(profile?.accessCodeUsed)) {
           const enrolledCode = await repairStudentEnrollment(
             user.uid,
             readStudentAccessCodeHint(),
           );
+          if (!active) return;
           if (!enrolledCode) {
             setError(
               "Walang naka-link na access code sa account mo. Mag-log out, tapos mag-sign in ulit gamit ang access code mo.",
@@ -73,11 +85,13 @@ export function useDashboardCourses() {
           }
         }
 
+        step = "courses";
         const courseData = await getVisibleCourses({
           email: user?.email ?? profile?.email,
-          isAdmin: profile?.role === "admin",
+          isAdmin,
         });
         const published = courseData.filter((c) => c.isPublished);
+        step = "episodes";
         const episodeLists = await Promise.all(
           published.map((course) => getEpisodesByCourse(course.id)),
         );
@@ -86,9 +100,13 @@ export function useDashboardCourses() {
         setEpisodes(episodeLists.flat());
       } catch (err) {
         if (!active) return;
+        console.error(
+          `[dashboard] load failed at step "${step}" (role: ${profile?.role ?? "none"}):`,
+          err,
+        );
         if (err instanceof FirebaseError && err.code === "permission-denied") {
           setError(
-            "Hindi pa mabasa ang courses. I-publish ang latest firestore.rules, mag-log out, tapos mag-sign in ulit gamit ang access code.",
+            "Hindi mabasa ang courses ng account na ito. Mag-log out, tapos mag-sign in ulit. Kung ganoon pa rin, kontakin ang admin.",
           );
           return;
         }
@@ -102,7 +120,15 @@ export function useDashboardCourses() {
     return () => {
       active = false;
     };
-  }, [user, profile?.accessCodeUsed, profile?.email, profile?.role, user?.email]);
+  }, [
+    user,
+    authLoading,
+    profile?.accessCodeUsed,
+    profile?.email,
+    profile?.role,
+    profile?.isBlocked,
+    user?.email,
+  ]);
 
   useEffect(() => {
     if (!user) {
@@ -139,6 +165,7 @@ export function useDashboardCourses() {
         completedEpisodes,
         totalEpisodes: courseEpisodes.length,
         currentEpisodeTitle: current?.title,
+        lessons: episodesWithStatus,
         courseHref: `/user/course?courseId=${course.id}`,
         displayThumbnail:
           course.thumbnailUrl ??
@@ -165,7 +192,8 @@ export function useDashboardCourses() {
     const inProgress = coursesWithProgress.find(
       (c) => c.progressPercent > 0 && c.progressPercent < 100,
     );
-    return inProgress ?? coursesWithProgress[0] ?? null;
+    const unfinished = coursesWithProgress.find((c) => c.progressPercent < 100);
+    return inProgress ?? unfinished ?? coursesWithProgress[0] ?? null;
   }, [coursesWithProgress]);
 
   const completedLessons = useMemo(

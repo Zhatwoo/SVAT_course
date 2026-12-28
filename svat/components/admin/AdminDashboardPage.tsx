@@ -305,6 +305,7 @@ export default function AdminDashboardPage() {
         youtubeUrl: trimmedYoutube,
         youtubeVideoId: videoId,
         episodeNumber: Number(episodeNumber) || courseEpisodeCount + 1,
+
         order: Number(episodeNumber) || courseEpisodeCount + 1,
         ...(duration.trim() ? { duration: duration.trim() } : {}),
       };
@@ -745,7 +746,7 @@ export default function AdminDashboardPage() {
           {loadError}
         </p>
         <button
-          className="rounded-lg bg-secondary px-4 py-2 text-white"
+          className="rounded-lg bg-secondary px-4 py-2 text-on-secondary"
           onClick={() => void loadData()}
           type="button"
         >
@@ -812,7 +813,7 @@ export default function AdminDashboardPage() {
                 </p>
               </div>
               <Link
-                className="inline-flex items-center gap-sm rounded-lg bg-secondary px-lg py-sm font-label-md text-label-md text-white transition hover:opacity-90"
+                className="inline-flex items-center gap-sm rounded-lg bg-secondary px-lg py-sm font-label-md text-label-md text-on-secondary transition hover:opacity-90"
                 href="/admin/codes"
               >
                 <span className="material-symbols-outlined text-[18px]">vpn_key</span>
@@ -826,7 +827,7 @@ export default function AdminDashboardPage() {
               <h3 className="font-label-md text-label-md mb-sm">Add Course</h3>
               <div className="flex gap-sm">
                 <input
-                  className="flex-1 rounded-lg border border-outline-variant bg-surface-container-low p-sm text-body-sm text-on-surface dark:border-outline dark:bg-surface-container"
+                  className="field-input flex-1 px-3 py-2 text-body-sm"
                   onChange={(e) => setNewCourseTitle(e.target.value)}
                   placeholder="Course title"
                   value={newCourseTitle}
@@ -850,7 +851,7 @@ export default function AdminDashboardPage() {
               </p>
               <div className="flex gap-sm">
                 <input
-                  className="flex-1 rounded-lg border border-outline-variant bg-surface-container-low p-sm text-body-sm text-on-surface dark:border-outline dark:bg-surface-container"
+                  className="field-input flex-1 px-3 py-2 text-body-sm"
                   onChange={(e) => setNewChapterTitle(e.target.value)}
                   placeholder="Chapter title"
                   value={newChapterTitle}
@@ -872,7 +873,7 @@ export default function AdminDashboardPage() {
               </p>
               <div className="flex gap-sm">
                 <input
-                  className="flex-1 rounded-lg border border-outline-variant bg-surface-container-low p-sm text-body-sm text-on-surface dark:border-outline dark:bg-surface-container"
+                  className="field-input flex-1 px-3 py-2 text-body-sm"
                   onChange={(e) => setCommunityInput(e.target.value)}
                   placeholder="https://discord.gg/your-server"
                   type="url"
@@ -990,7 +991,7 @@ export default function AdminDashboardPage() {
                 <>
                   <div className="mb-md flex flex-col gap-sm sm:flex-row">
                     <input
-                      className="flex-1 rounded-lg border border-outline-variant bg-surface-container-low p-sm text-body-sm text-on-surface dark:border-outline dark:bg-surface-container"
+                      className="field-input flex-1 px-3 py-2 text-body-sm"
                       disabled={savingPermissions}
                       onChange={(e) => setPermissionEmailInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -1082,13 +1083,13 @@ export default function AdminDashboardPage() {
                       {isEditing ? (
                         <>
                           <input
-                            className="min-w-[12rem] flex-1 rounded border border-outline-variant bg-surface-container-lowest p-sm text-body-sm dark:border-outline dark:bg-surface-container"
+                            className="field-input min-w-[12rem] flex-1 px-3 py-2 text-body-sm"
                             onChange={(e) => setChapterEditTitle(e.target.value)}
                             placeholder="Chapter title"
                             value={chapterEditTitle}
                           />
                           <input
-                            className="w-20 rounded border border-outline-variant bg-surface-container-lowest p-sm text-body-sm dark:border-outline dark:bg-surface-container"
+                            className="field-input w-20 px-3 py-2 text-body-sm"
                             min={1}
                             onChange={(e) => setChapterEditOrder(e.target.value)}
                             placeholder="Order"
@@ -1183,7 +1184,7 @@ export default function AdminDashboardPage() {
                       YouTube URL
                     </label>
                     <input
-                      className="w-full rounded-lg border border-outline-variant bg-surface-container-low p-md text-body-sm text-on-surface transition-all focus:border-transparent focus:ring-2 focus:ring-secondary dark:border-outline dark:bg-surface-container"
+                      className="field-input p-3 text-body-sm"
                       onChange={(e) => setYoutubeUrl(e.target.value)}
                       placeholder="https://youtube.com/watch?v=..."
                       required
@@ -1192,13 +1193,13 @@ export default function AdminDashboardPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-md">
+                  <div className="grid gap-md">
                     <div className="space-y-xs">
                       <label className="font-label-md text-label-md text-on-surface-variant">
                         Chapter
                       </label>
                       <select
-                        className="w-full rounded-lg border border-outline-variant bg-surface-container-low p-md text-body-sm text-on-surface dark:border-outline dark:bg-surface-container"
+                        className="field-input p-3 text-body-sm"
                         onChange={(e) => {
                           setChapterId(e.target.value);
                           setFormError("");
@@ -1226,7 +1227,7 @@ export default function AdminDashboardPage() {
                         Episode #
                       </label>
                       <input
-                        className="w-full rounded-lg border border-outline-variant bg-surface-container-low p-md text-body-sm text-on-surface dark:border-outline dark:bg-surface-container"
+                        className="field-input p-3 text-body-sm"
                         onChange={(e) => setEpisodeNumber(e.target.value)}
                         placeholder="01"
                         type="number"
@@ -1240,7 +1241,7 @@ export default function AdminDashboardPage() {
                       Episode Title
                     </label>
                     <input
-                      className="w-full rounded-lg border border-outline-variant bg-surface-container-low p-md text-body-sm"
+                      className="field-input p-3 text-body-sm"
                       onChange={(e) => setEpisodeTitle(e.target.value)}
                       placeholder="e.g. Master Resistance & Support"
                       required
@@ -1254,7 +1255,7 @@ export default function AdminDashboardPage() {
                       Duration (optional)
                     </label>
                     <input
-                      className="w-full rounded-lg border border-outline-variant bg-surface-container-low p-md text-body-sm"
+                      className="field-input p-3 text-body-sm"
                       onChange={(e) => setDuration(e.target.value)}
                       placeholder="12:45"
                       type="text"
@@ -1292,7 +1293,7 @@ export default function AdminDashboardPage() {
                       className={`flex flex-1 items-center justify-center gap-sm rounded py-md font-label-md text-label-md transition-colors ${
                         formStatus === "success"
                           ? "bg-tertiary-container text-on-tertiary-container"
-                          : "bg-secondary text-on-secondary hover:bg-secondary-container"
+                          : "bg-secondary text-on-secondary hover:opacity-90"
                       }`}
                       disabled={formStatus === "publishing" || !firebaseReady}
                       type="submit"

@@ -15,7 +15,7 @@ export default function EventStatusBadge({ event }: { event: EconomicEvent }) {
       className={`inline-flex items-center gap-xs rounded-full px-sm py-xs font-label-sm text-label-sm font-semibold uppercase tracking-wide ${getEventStatusStyles(status)}`}
     >
       {status === "live" && (
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-tertiary-fixed" />
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
       )}
       {status === "released" && (
         <span className="material-symbols-outlined text-[14px]">check_circle</span>

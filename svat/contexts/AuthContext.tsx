@@ -6,7 +6,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
@@ -28,17 +27,18 @@ import type { UserProfile, UserRole } from "@/lib/types";
 const AUTH_PROFILE_TIMEOUT_MS = 6000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const timer = setTimeout(() => resolve(fallback), ms);
-    promise
-      .then((value) => {
+    promise.then(
+      (value) => {
         clearTimeout(timer);
         resolve(value);
-      })
-      .catch(() => {
+      },
+      (error) => {
         clearTimeout(timer);
-        resolve(fallback);
-      });
+        reject(error);
+      },
+    );
   });
 }
 
@@ -69,17 +69,30 @@ export function AuthProvider({
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [sessionRole, setSessionRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(firebaseReady);
-  const initialAuthCheckRef = useRef(true);
 
+  // Read the current server session role once (useful for admins whose
+  // Firestore role document may not be readable from the client).
   useEffect(() => {
     if (!firebaseReady) return;
 
     let cancelled = false;
 
-    fetch("/api/auth/session", { credentials: "same-origin" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: { role?: UserRole } | null) => {
-        if (!cancelled && (data?.role === "admin" || data?.role === "student")) {
+    fetch("/api/auth/session", {
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const data = (await response.json().catch(() => null)) as
+          | { authenticated?: boolean; role?: UserRole }
+          | null;
+        return data;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        if (
+          data?.authenticated &&
+          (data.role === "admin" || data.role === "student")
+        ) {
           setSessionRole(data.role);
         }
       })
@@ -98,116 +111,134 @@ export function AuthProvider({
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(getClientAuth(), async (firebaseUser) => {
-      if (firebaseUser) {
-        setUser(firebaseUser);
-        setLoading(true);
+    let cancelled = false;
 
-        try {
-          let resolvedRole: UserRole = "student";
-          let userProfile: UserProfile | null = null;
+    const unsubscribe = onAuthStateChanged(getClientAuth(), (firebaseUser) => {
+      if (cancelled) return;
 
-          try {
-            [userProfile, resolvedRole] = await withTimeout(
-              Promise.all([
-                getUserProfile(firebaseUser.uid),
-                resolveUserRole(firebaseUser.uid, firebaseUser.email),
-              ]),
-              AUTH_PROFILE_TIMEOUT_MS,
-              [null, "student" as UserRole],
-            );
-          } catch {
-            // Keep the session even if Firestore profile/role lookups fail.
-          }
-
-          if (resolvedRole === "student" && !userProfile?.accessCodeUsed?.trim()) {
-            try {
-              const syncedCode = await repairStudentEnrollment(
-                firebaseUser.uid,
-                readStudentAccessCodeHint(),
-              );
-              if (syncedCode) {
-                userProfile = userProfile
-                  ? { ...userProfile, accessCodeUsed: syncedCode }
-                  : {
-                      uid: firebaseUser.uid,
-                      email: firebaseUser.email ?? "",
-                      displayName: firebaseUser.displayName ?? "Student",
-                      role: "student",
-                      accessCodeUsed: syncedCode,
-                      createdAt: {} as UserProfile["createdAt"],
-                    };
-              } else {
-                const refreshed = await getUserProfile(firebaseUser.uid);
-                if (refreshed?.accessCodeUsed) {
-                  userProfile = refreshed;
-                }
-              }
-            } catch {
-              // Enrollment sync is best-effort.
-            }
-          }
-
-          setProfile(
-            userProfile
-              ? { ...userProfile, role: resolvedRole }
-              : {
-                  uid: firebaseUser.uid,
-                  email: firebaseUser.email ?? "",
-                  displayName: firebaseUser.displayName ?? "Student",
-                  role: resolvedRole,
-                  createdAt: {} as UserProfile["createdAt"],
-                },
-          );
-
-          void setSessionCookie(firebaseUser);
-        } finally {
-          setLoading(false);
-          initialAuthCheckRef.current = false;
-        }
+      if (!firebaseUser) {
+        setUser(null);
+        setProfile(null);
+        setSessionRole(null);
+        setLoading(false);
         return;
       }
 
-      setUser(null);
-      setProfile(null);
+      // Show the user immediately so guards do not treat an authenticated user
+      // as signed out while their profile is still loading.
+      setUser(firebaseUser);
+      setLoading(true);
 
-      const shouldClearSession =
-        !initialAuthCheckRef.current && !getLiveFirebaseUser();
+      // Keep the httpOnly server session in sync (e.g. restored Firebase
+      // sessions after a refresh, or when the cookie is missing/near expiry).
+      void setSessionCookie(firebaseUser)
+        .then((serverRole) => {
+          if (!cancelled) setSessionRole(serverRole);
+        })
+        .catch((error) => {
+          if (!cancelled) {
+            console.warn("Session cookie sync failed:", error);
+          }
+        });
 
-      if (shouldClearSession) {
-        setSessionRole(null);
-        await clearServerSession();
-      }
+      void (async () => {
+        let userProfile: UserProfile | null = null;
+        let resolvedRole: UserRole = "student";
 
-      setLoading(false);
-      initialAuthCheckRef.current = false;
+        try {
+          [userProfile, resolvedRole] = await withTimeout(
+            Promise.all([
+              getUserProfile(firebaseUser.uid),
+              resolveUserRole(firebaseUser.uid, firebaseUser.email),
+            ]),
+            AUTH_PROFILE_TIMEOUT_MS,
+            [null, "student" as UserRole],
+          );
+        } catch {
+          // Keep the session even if Firestore profile/role lookups fail.
+        }
+
+        if (resolvedRole === "student" && !userProfile?.accessCodeUsed?.trim()) {
+          try {
+            const syncedCode = await withTimeout(
+              repairStudentEnrollment(
+                firebaseUser.uid,
+                readStudentAccessCodeHint(),
+              ),
+              AUTH_PROFILE_TIMEOUT_MS,
+              null,
+            );
+
+            if (syncedCode) {
+              userProfile = userProfile
+                ? { ...userProfile, accessCodeUsed: syncedCode }
+                : {
+                    uid: firebaseUser.uid,
+                    email: firebaseUser.email ?? "",
+                    displayName: firebaseUser.displayName ?? "Student",
+                    role: "student",
+                    accessCodeUsed: syncedCode,
+                    createdAt: {} as UserProfile["createdAt"],
+                  };
+            } else {
+              const refreshed = await getUserProfile(firebaseUser.uid).catch(
+                () => null,
+              );
+              if (refreshed?.accessCodeUsed) {
+                userProfile = refreshed;
+              }
+            }
+          } catch {
+            // Enrollment sync is best-effort.
+          }
+        }
+
+        if (cancelled) return;
+
+        setProfile(
+          userProfile
+            ? { ...userProfile, role: resolvedRole }
+            : {
+                uid: firebaseUser.uid,
+                email: firebaseUser.email ?? "",
+                displayName: firebaseUser.displayName ?? "Student",
+                role: resolvedRole,
+                createdAt: {} as UserProfile["createdAt"],
+              },
+        );
+        setLoading(false);
+      })();
     });
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [firebaseReady]);
 
   const signOut = useCallback(async () => {
-    initialAuthCheckRef.current = false;
-    await firebaseSignOut();
     setUser(null);
     setProfile(null);
     setSessionRole(null);
+    setLoading(false);
+    await firebaseSignOut();
   }, []);
 
-  const value = useMemo(
-    () => ({
+  const value = useMemo<AuthContextValue>(() => {
+    const role: UserRole | null =
+      sessionRole === "admin" || profile?.role === "admin"
+        ? "admin"
+        : (profile?.role ?? sessionRole ?? null);
+
+    return {
       user,
       profile,
-      role:
-        sessionRole === "admin"
-          ? "admin"
-          : (profile?.role ?? sessionRole ?? null),
+      role,
       loading,
       firebaseReady,
       signOut,
-    }),
-    [user, profile, sessionRole, loading, firebaseReady, signOut],
-  );
+    };
+  }, [user, profile, sessionRole, loading, firebaseReady, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -239,87 +270,55 @@ export function RouteGuard({
   requiredRole?: UserRole;
   loginPath?: string;
 }) {
-  const { user, role, profile, loading, firebaseReady, signOut } = useAuth();
+  const { user, role, loading, firebaseReady } = useAuth();
   const router = useRouter();
+  // `currentUser` is set as soon as Firebase sign-in resolves, even before
+  // onAuthStateChanged has updated context state. Use it to avoid bouncing a
+  // freshly signed-in user back to the login page.
   const liveUser = firebaseReady ? getLiveFirebaseUser() : null;
   const effectiveUser = user ?? liveUser;
-  const isSyncing = Boolean(liveUser && !user);
-  const [syncTimedOut, setSyncTimedOut] = useState(false);
-  const [authTimedOut, setAuthTimedOut] = useState(false);
+
+  // Still resolving the initial Firebase auth state.
+  const resolvingAuth = loading && !effectiveUser;
 
   useEffect(() => {
-    if (!isSyncing) {
-      setSyncTimedOut(false);
-      return;
-    }
+    if (!firebaseReady || resolvingAuth) return;
 
-    const timer = setTimeout(() => setSyncTimedOut(true), 4000);
-    return () => clearTimeout(timer);
-  }, [isSyncing]);
-
-  useEffect(() => {
-    if (!loading && !isSyncing) {
-      setAuthTimedOut(false);
-      return;
-    }
-
-    const timer = setTimeout(() => setAuthTimedOut(true), 10000);
-    return () => clearTimeout(timer);
-  }, [loading, isSyncing]);
-
-  const isWaitingForAuth = (loading || (isSyncing && !syncTimedOut)) && !authTimedOut;
-
-  useEffect(() => {
-    if (isWaitingForAuth) return;
-    if (!firebaseReady) return;
-    if (profile?.isBlocked) {
-      void signOut();
-      router.replace(loginPath);
-      return;
-    }
     if (!effectiveUser) {
-      router.replace(loginPath);
-      return;
+      // Clear any stale server session cookie before sending the user to the
+      // guest login page so the proxy does not bounce them back to /user.
+      let cancelled = false;
+      void (async () => {
+        await clearServerSession();
+        if (!cancelled) router.replace(loginPath);
+      })();
+      return () => {
+        cancelled = true;
+      };
     }
-    if (requiredRole && role === null) {
-      return;
-    }
-    if (requiredRole && role !== requiredRole) {
+
+    if (requiredRole && role !== null && role !== requiredRole) {
       router.replace(role === "admin" ? "/admin" : "/user");
     }
   }, [
+    firebaseReady,
+    resolvingAuth,
     effectiveUser,
     role,
-    isWaitingForAuth,
-    firebaseReady,
     requiredRole,
-    router,
     loginPath,
-    profile,
-    signOut,
-    authTimedOut,
+    router,
   ]);
-
-  useEffect(() => {
-    if (!authTimedOut) return;
-    if (!effectiveUser) {
-      router.replace(loginPath);
-    }
-  }, [authTimedOut, effectiveUser, loginPath, router]);
 
   if (!firebaseReady) {
     return <>{children}</>;
   }
 
-  if (isWaitingForAuth) {
+  if (resolvingAuth) {
     return <AuthLoadingScreen />;
   }
 
   if (!effectiveUser) {
-    return <AuthLoadingScreen />;
-  }
-
-  if (profile?.isBlocked) {
     return <AuthLoadingScreen />;
   }
 

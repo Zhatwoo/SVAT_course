@@ -77,16 +77,6 @@ export async function getVisibleCourses(options: {
   const normalizedEmail = email ? normalizeCourseEmail(email) : "";
   const byId = new Map<string, Course>();
 
-  // Prefer a full list when rules allow it (no inaccessible private courses).
-  try {
-    const all = await getCourses();
-    return all
-      .filter((course) => canUserViewCourse(course, email, false))
-      .sort((a, b) => a.order - b.order);
-  } catch {
-    // Fall through to targeted queries.
-  }
-
   const publicSnap = await getDocs(
     query(coursesRef, where("isPrivate", "==", false)),
   );
@@ -95,14 +85,19 @@ export async function getVisibleCourses(options: {
   }
 
   if (normalizedEmail) {
-    const allowedSnap = await getDocs(
-      query(
-        coursesRef,
-        where("allowedEmails", "array-contains", normalizedEmail),
-      ),
-    );
-    for (const d of allowedSnap.docs) {
-      byId.set(d.id, { id: d.id, ...d.data() } as Course);
+    // Private-course lookup is best-effort so it never hides the public courses.
+    try {
+      const allowedSnap = await getDocs(
+        query(
+          coursesRef,
+          where("allowedEmails", "array-contains", normalizedEmail),
+        ),
+      );
+      for (const d of allowedSnap.docs) {
+        byId.set(d.id, { id: d.id, ...d.data() } as Course);
+      }
+    } catch (error) {
+      console.warn("Private course lookup failed:", error);
     }
   }
 

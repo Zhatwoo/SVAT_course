@@ -25,10 +25,12 @@ export async function GET(request: NextRequest) {
     const firebaseProjectConfigured = isFirebaseProjectConfigured();
     const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
     if (!session) {
-      return NextResponse.json(
-        { authenticated: false, serverConfigured, firebaseProjectConfigured },
-        { status: 401 },
-      );
+      // No session is a normal "not signed in" state, not an error.
+      return NextResponse.json({
+        authenticated: false,
+        serverConfigured,
+        firebaseProjectConfigured,
+      });
     }
 
     return NextResponse.json({

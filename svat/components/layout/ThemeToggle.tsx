@@ -18,12 +18,13 @@ export default function ThemeToggle({ className = "" }: ThemeToggleProps) {
   return (
     <button
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      className={`rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-secondary ${className}`}
+      className={`flex h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface ${className}`}
       onClick={toggleTheme}
       suppressHydrationWarning
+      title={mounted && isDark ? "Switch to light mode" : "Switch to dark mode"}
       type="button"
     >
-      <span className="material-symbols-outlined text-[22px]" suppressHydrationWarning>
+      <span className="material-symbols-outlined text-[20px]" suppressHydrationWarning>
         {!mounted ? "dark_mode" : isDark ? "light_mode" : "dark_mode"}
       </span>
     </button>

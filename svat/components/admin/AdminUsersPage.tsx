@@ -169,7 +169,7 @@ export default function AdminUsersPage() {
                           <div className="min-w-0">
                             {isEditing ? (
                               <input
-                                className="w-full rounded border border-outline-variant bg-surface px-sm py-1 text-body-sm"
+                                className="field-input px-2 py-1 text-body-sm"
                                 onChange={(e) => setEditDisplayName(e.target.value)}
                                 value={editDisplayName}
                               />
@@ -198,7 +198,7 @@ export default function AdminUsersPage() {
                           <dd className="text-on-surface-variant">
                             {isEditing ? (
                               <select
-                                className="rounded border border-outline-variant bg-surface px-sm py-1 text-body-sm"
+                                className="field-input px-2 py-1 text-body-sm"
                                 onChange={(e) => setEditRole(e.target.value as UserRole)}
                                 value={editRole}
                               >
@@ -219,7 +219,7 @@ export default function AdminUsersPage() {
                           {isEditing ? (
                             <>
                               <input
-                                className="w-full rounded border border-outline-variant bg-surface px-sm py-1 text-body-sm"
+                                className="field-input px-2 py-1 text-body-sm"
                                 onChange={(e) => setBlockReasonInput(e.target.value)}
                                 placeholder="Block reason (optional)"
                                 value={blockReasonInput}
@@ -289,7 +289,7 @@ export default function AdminUsersPage() {
                             {isEditing ? (
                               <div className="space-y-xs">
                                 <input
-                                  className="w-full rounded border border-outline-variant bg-surface px-sm py-1 text-body-sm"
+                                  className="field-input px-2 py-1 text-body-sm"
                                   onChange={(e) => setEditDisplayName(e.target.value)}
                                   value={editDisplayName}
                                 />
@@ -305,7 +305,7 @@ export default function AdminUsersPage() {
                           <td className="px-md py-sm">
                             {isEditing ? (
                               <select
-                                className="rounded border border-outline-variant bg-surface px-sm py-1 text-body-sm"
+                                className="field-input px-2 py-1 text-body-sm"
                                 onChange={(e) => setEditRole(e.target.value as UserRole)}
                                 value={editRole}
                               >
@@ -335,7 +335,7 @@ export default function AdminUsersPage() {
                               {isEditing ? (
                                 <>
                                   <input
-                                    className="rounded border border-outline-variant bg-surface px-sm py-1 text-body-sm"
+                                    className="field-input px-2 py-1 text-body-sm"
                                     onChange={(e) => setBlockReasonInput(e.target.value)}
                                     placeholder="Block reason (optional)"
                                     value={blockReasonInput}

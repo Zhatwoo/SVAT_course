@@ -27,6 +27,7 @@ service cloud.firestore {
         && userProfileData().role == "admin";
     }
 
+
     function isAdmin() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/role/admin)
@@ -133,9 +134,16 @@ service cloud.firestore {
     }
 
     match /courses/{id} {
-      // Admins always read; students only if public or allowlisted.
-      allow read: if canManageAdminContent() || studentCanViewCourseData(resource.data);
       allow write: if canManageAdminContent();
+      allow read: if canManageAdminContent();
+      // Single-doc reads: full check (handles legacy docs missing isPrivate).
+      allow get: if studentCanViewCourseData(resource.data);
+      // List queries: one plain comparison per rule so Firestore can prove each
+      // query (getVisibleCourses uses where isPrivate==false, and
+      // where allowedEmails array-contains <email>).
+      allow list: if isEnrolled() && resource.data.isPrivate == false;
+      allow list: if isEnrolled()
+        && request.auth.token.email.lower() in resource.data.allowedEmails;
     }
 
     match /chapters/{id} {

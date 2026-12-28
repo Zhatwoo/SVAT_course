@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import AuthSplitLayout, {
   AuthAsideChart,
@@ -13,10 +12,8 @@ import AuthSplitLayout, {
 } from "@/components/auth/AuthSplitLayout";
 import { resetPassword, signIn } from "@/lib/firebase/auth";
 import { getFirebaseErrorMessage } from "@/lib/firebase/errors";
-import { resolveUserRole } from "@/lib/firestore/roles";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -34,15 +31,8 @@ export default function LoginPage() {
     const accessCode = (form.get("access-code") as string).trim().toUpperCase();
 
     try {
-      const user = await signIn(email, password, accessCode);
-      let role: "admin" | "student" = "student";
-      try {
-        role = await resolveUserRole(user.uid, user.email);
-      } catch {
-        // Default to student dashboard if role lookup fails.
-      }
-      router.replace(role === "admin" ? "/admin" : "/user");
-      router.refresh();
+      const { role } = await signIn(email, password, accessCode);
+      window.location.replace(role === "admin" ? "/admin" : "/user");
     } catch (err) {
       setError(
         getFirebaseErrorMessage(
@@ -113,7 +103,7 @@ export default function LoginPage() {
             </span>
             <input
               autoComplete="off"
-              className="font-body-md w-full rounded-xl border border-outline-variant bg-surface-container-lowest py-3.5 pl-10 pr-md uppercase text-body-md text-on-surface outline-none transition-all focus:border-secondary focus:ring-2 focus:ring-secondary/30 dark:bg-surface-container dark:border-outline"
+              className="field-input py-3.5 pl-10 pr-4 uppercase text-body-md"
               id="access-code"
               name="access-code"
               placeholder="OT-XXXXXXXX"
@@ -137,7 +127,7 @@ export default function LoginPage() {
             </span>
             <input
               autoComplete="email"
-              className="font-body-md w-full rounded-xl border border-outline-variant bg-surface-container-lowest py-3.5 pl-10 pr-md text-body-md text-on-surface outline-none transition-all focus:border-secondary focus:ring-2 focus:ring-secondary/30 dark:bg-surface-container dark:border-outline"
+              className="field-input py-3.5 pl-10 pr-4 text-body-md"
               id="email"
               name="email"
               placeholder="you@email.com"
@@ -166,7 +156,7 @@ export default function LoginPage() {
             </span>
             <input
               autoComplete="current-password"
-              className="font-body-md w-full rounded-xl border border-outline-variant bg-surface-container-lowest py-3.5 pl-10 pr-10 text-body-md text-on-surface outline-none transition-all focus:border-secondary focus:ring-2 focus:ring-secondary/30 dark:bg-surface-container dark:border-outline"
+              className="field-input py-3.5 pl-10 pr-10 text-body-md"
               id="password"
               name="password"
               placeholder="Enter your password"
@@ -210,13 +200,13 @@ export default function LoginPage() {
         )}
 
         <button
-          className="font-label-md w-full rounded-xl bg-secondary py-3.5 text-label-md text-white shadow-lg shadow-secondary/20 transition-all hover:bg-on-secondary-fixed-variant active:scale-[0.99] disabled:opacity-70"
+          className="font-label-md w-full rounded-xl bg-secondary py-3.5 text-label-md text-on-secondary shadow-sm transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-70"
           disabled={isLoading}
           type="submit"
         >
           {isLoading ? (
             <span className="flex items-center justify-center gap-2">
-              <svg className="h-5 w-5 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+              <svg className="h-5 w-5 animate-spin text-on-secondary" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path
                   className="opacity-75"
