@@ -45,7 +45,7 @@ export function getEventStatusStyles(status: EventReleaseStatus): string {
     case "live":
       return "bg-tertiary-container text-on-tertiary-container";
     default:
-      return "bg-secondary-container/20 text-secondary";
+      return "bg-secondary-container text-on-secondary-container";
   }
 }
 
@@ -112,7 +112,7 @@ export function getImpactStyles(impact: ImpactLevel): string {
     case "High":
       return "bg-error-container text-on-error-container";
     case "Medium":
-      return "bg-tertiary-fixed text-on-tertiary-fixed-variant";
+      return "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300";
     case "Holiday":
       return "bg-surface-container-highest text-on-surface-variant";
     default:
@@ -125,7 +125,7 @@ export function getImpactDotClass(impact: ImpactLevel): string {
     case "High":
       return "bg-error";
     case "Medium":
-      return "bg-tertiary";
+      return "bg-amber-500";
     case "Holiday":
       return "bg-outline";
     default:

@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-outline-variant bg-surface-container-lowest px-lg py-md">
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
+      <header className="border-b border-outline-variant bg-surface-container-lowest py-md">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-lg">
           <Link className="font-headline-md text-headline-md font-bold text-primary" href="/">
             One Traders
           </Link>

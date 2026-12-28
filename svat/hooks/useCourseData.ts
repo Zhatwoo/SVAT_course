@@ -17,10 +17,12 @@ import {
 import type { Course, Episode, UserProgress } from "@/lib/types";
 
 export function useCourseData(courseId?: string) {
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const [course, setCourse] = useState<Course | null>(null);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [progress, setProgress] = useState<UserProgress[]>([]);
+  const [progressReady, setProgressReady] = useState(false);
+  const [courses, setCourses] = useState<Course[]>([]);
   const [activeCourseId, setActiveCourseId] = useState<string | null>(
     courseId ?? null,
   );
@@ -28,6 +30,9 @@ export function useCourseData(courseId?: string) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Role decides which courses are readable, so wait for the profile.
+    if (authLoading) return;
+
     async function load() {
       setLoading(true);
       setError(null);
@@ -36,14 +41,13 @@ export function useCourseData(courseId?: string) {
         const viewerEmail = user?.email ?? profile?.email;
         let targetCourseId = courseId ?? null;
 
-        if (!targetCourseId) {
-          const courses = await getVisibleCourses({
-            email: viewerEmail,
-            isAdmin,
-          });
-          const published = courses.filter((c) => c.isPublished);
-          targetCourseId = published[0]?.id ?? null;
-        }
+        const visible = await getVisibleCourses({
+          email: viewerEmail,
+          isAdmin,
+        });
+        const published = visible.filter((c) => c.isPublished);
+        setCourses(published);
+        targetCourseId ??= published[0]?.id ?? null;
 
         setActiveCourseId(targetCourseId);
 
@@ -81,14 +85,21 @@ export function useCourseData(courseId?: string) {
       }
     }
     void load();
-  }, [courseId, user?.email, profile?.email, profile?.role]);
+  }, [courseId, authLoading, user?.email, profile?.email, profile?.role]);
 
   useEffect(() => {
     if (!user) {
       setProgress([]);
       return;
     }
-    return subscribeUserProgress(user.uid, setProgress);
+    return subscribeUserProgress(
+      user.uid,
+      (list) => {
+        setProgress(list);
+        setProgressReady(true);
+      },
+      () => setProgressReady(true),
+    );
   }, [user]);
 
   const episodesWithStatus = computeEpisodeStatuses(episodes, progress);
@@ -103,7 +114,9 @@ export function useCourseData(courseId?: string) {
     progress,
     progressPercent,
     activeCourseId,
-    loading,
+    courses,
+    // Lock states are wrong until the first progress snapshot arrives.
+    loading: loading || !progressReady,
     error,
   };
 }

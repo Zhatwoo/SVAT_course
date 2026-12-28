@@ -266,7 +266,7 @@ export default function AdminAccessCodesPage() {
                 {lastGenerated.map((code) => (
                   <button
                     key={code.code}
-                    className="flex items-center gap-sm rounded-lg border border-secondary bg-surface px-md py-sm font-label-md text-label-md text-secondary transition hover:bg-secondary-container"
+                    className="flex items-center gap-sm rounded-lg border border-secondary bg-surface px-md py-sm font-label-md text-label-md text-secondary transition hover:opacity-90"
                     onClick={() => void handleCopy(code.code)}
                     type="button"
                   >
@@ -294,7 +294,7 @@ export default function AdminAccessCodesPage() {
                   Assign to Email (optional)
                 </label>
                 <input
-                  className="font-body-md w-full rounded-lg border border-outline-variant bg-surface px-md py-sm text-body-md outline-none focus:border-secondary focus:ring-2 focus:ring-secondary"
+                  className="field-input px-3 py-2 text-body-md"
                   onChange={(e) => setAssignedToEmail(e.target.value)}
                   placeholder="student@email.com"
                   type="email"
@@ -309,7 +309,7 @@ export default function AdminAccessCodesPage() {
                   Payment Note (optional)
                 </label>
                 <input
-                  className="font-body-md w-full rounded-lg border border-outline-variant bg-surface px-md py-sm text-body-md outline-none focus:border-secondary focus:ring-2 focus:ring-secondary"
+                  className="field-input px-3 py-2 text-body-md"
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="e.g. Juan - GCash March 8"
                   value={note}
@@ -319,7 +319,7 @@ export default function AdminAccessCodesPage() {
 
             <div className="mt-lg flex flex-wrap items-end gap-md">
               <button
-                className="rounded-lg bg-secondary px-lg py-sm font-label-md text-label-md text-white transition hover:opacity-90 disabled:opacity-60"
+                className="rounded-lg bg-secondary px-lg py-sm font-label-md text-label-md text-on-secondary transition hover:opacity-90 disabled:opacity-60"
                 disabled={generating}
                 onClick={() => void handleGenerateOne()}
                 type="button"
@@ -332,7 +332,7 @@ export default function AdminAccessCodesPage() {
                     Batch Count
                   </label>
                   <input
-                    className="font-body-md w-20 rounded-lg border border-outline-variant bg-surface px-md py-sm text-body-md outline-none focus:border-secondary focus:ring-2 focus:ring-secondary"
+                    className="field-input w-24 px-3 py-2 text-body-md"
                     max={50}
                     min={1}
                     onChange={(e) => setBatchCount(Number(e.target.value) || 1)}
@@ -341,7 +341,7 @@ export default function AdminAccessCodesPage() {
                   />
                 </div>
                 <button
-                  className="rounded-lg border border-secondary px-lg py-sm font-label-md text-label-md text-secondary transition hover:bg-secondary-container disabled:opacity-60"
+                  className="rounded-lg border border-secondary px-lg py-sm font-label-md text-label-md text-secondary transition hover:opacity-90 disabled:opacity-60"
                   disabled={generating}
                   onClick={() => void handleGenerateBatch()}
                   type="button"
@@ -361,7 +361,7 @@ export default function AdminAccessCodesPage() {
                     key={item}
                     className={`rounded-full px-md py-xs font-label-sm text-label-sm capitalize transition ${
                       filter === item
-                        ? "bg-secondary text-white"
+                        ? "bg-secondary text-on-secondary"
                         : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
                     }`}
                     onClick={() => setFilter(item)}
@@ -435,7 +435,7 @@ export default function AdminAccessCodesPage() {
                         </button>
                       )}
                       <button
-                        className="rounded-lg border border-error bg-error/10 px-md py-xs font-label-sm text-label-sm text-error hover:bg-error hover:text-white"
+                        className="rounded-lg border border-error bg-error/10 px-md py-xs font-label-sm text-label-sm text-error hover:bg-error hover:text-on-error"
                         onClick={() => void handleDelete(code)}
                         type="button"
                       >
@@ -523,7 +523,7 @@ export default function AdminAccessCodesPage() {
                               </button>
                             )}
                             <button
-                              className="rounded-lg border border-error bg-error/10 px-sm py-xs font-label-sm text-label-sm text-error hover:bg-error hover:text-white"
+                              className="rounded-lg border border-error bg-error/10 px-sm py-xs font-label-sm text-label-sm text-error hover:bg-error hover:text-on-error"
                               onClick={() => void handleDelete(code)}
                               type="button"
                             >
