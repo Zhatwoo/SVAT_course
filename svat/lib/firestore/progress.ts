@@ -29,16 +29,21 @@ export async function getUserProgress(
 export function subscribeUserProgress(
   userId: string,
   callback: (progress: UserProgress[]) => void,
+  onError?: (error: Error) => void,
 ) {
   const q = query(
     collection(getClientDb(), "userProgress"),
     where("userId", "==", userId),
   );
-  return onSnapshot(q, (snap) => {
-    callback(
-      snap.docs.map((d) => ({ id: d.id, ...d.data() }) as UserProgress),
-    );
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      callback(
+        snap.docs.map((d) => ({ id: d.id, ...d.data() }) as UserProgress),
+      );
+    },
+    onError,
+  );
 }
 
 export async function markEpisodeComplete(
@@ -74,8 +79,8 @@ export async function updateWatchProgress(
       courseId: episode.courseId,
       chapterId: episode.chapterId,
       watchPercent,
-      completed,
-      ...(completed ? { completedAt: serverTimestamp() } : {}),
+      // Never write `completed: false`: a rewatch must not re-lock later lessons.
+      ...(completed ? { completed, completedAt: serverTimestamp() } : {}),
       lastWatchedAt: serverTimestamp(),
     },
     { merge: true },

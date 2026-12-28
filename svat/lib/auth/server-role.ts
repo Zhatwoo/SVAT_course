@@ -1,73 +1,22 @@
 import "server-only";
 
+import { isAdminMember } from "@/lib/auth/admin-member";
 import { isFirebaseAdminConfigured } from "@/lib/firebase/admin-config";
 import type { UserRole } from "@/lib/types";
 
 const ROLE_COLLECTION = "role";
 const ADMIN_DOC = "admin";
-const LEGACY_USER_DOC = "user";
 const USERS_COLLECTION = "users";
-
-function collectIdentifiers(data: Record<string, unknown> | undefined): Set<string> {
-  const ids = new Set<string>();
-  if (!data) return ids;
-
-  for (const key of ["members", "uids", "emails", "admin", "user"] as const) {
-    const value = data[key];
-    if (typeof value === "string" && value.trim()) {
-      ids.add(value.trim().toLowerCase());
-      continue;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item === "string" && item.trim()) {
-          ids.add(item.trim().toLowerCase());
-        }
-      }
-      continue;
-    }
-    if (value && typeof value === "object") {
-      for (const mapKey of Object.keys(value as Record<string, unknown>)) {
-        if (mapKey.trim()) ids.add(mapKey.trim().toLowerCase());
-      }
-    }
-  }
-
-  return ids;
-}
-
-function matchesRole(
-  data: Record<string, unknown> | undefined,
-  uid: string,
-  email?: string | null,
-) {
-  const ids = collectIdentifiers(data);
-  if (ids.has(uid.toLowerCase())) return true;
-  if (email && ids.has(email.trim().toLowerCase())) return true;
-  return false;
-}
 
 function resolveRoleFromDocs(
   uid: string,
   email: string | null | undefined,
   adminData: Record<string, unknown> | undefined,
-  legacyUserData: Record<string, unknown> | undefined,
   userData: Record<string, unknown> | undefined,
-  userExists: boolean,
 ): UserRole {
-  if (matchesRole(adminData, uid, email)) {
-    return "admin";
-  }
-
-  if (userData?.role === "admin") {
-    return "admin";
-  }
-
-  if (userExists || matchesRole(legacyUserData, uid, email)) {
-    return "student";
-  }
-
-  return "student";
+  return isAdminMember(adminData, uid, email) || userData?.role === "admin"
+    ? "admin"
+    : "student";
 }
 
 function parseFirestoreValue(value: unknown): unknown {
@@ -136,20 +85,12 @@ async function resolveRoleViaRest(
     return "student";
   }
 
-  const [adminData, legacyUserData, userData] = await Promise.all([
+  const [adminData, userData] = await Promise.all([
     fetchFirestoreDoc(projectId, `${ROLE_COLLECTION}/${ADMIN_DOC}`, idToken),
-    fetchFirestoreDoc(projectId, `${ROLE_COLLECTION}/${LEGACY_USER_DOC}`, idToken),
     fetchFirestoreDoc(projectId, `${USERS_COLLECTION}/${uid}`, idToken),
   ]);
 
-  return resolveRoleFromDocs(
-    uid,
-    email,
-    adminData,
-    legacyUserData,
-    userData,
-    Boolean(userData),
-  );
+  return resolveRoleFromDocs(uid, email, adminData, userData);
 }
 
 async function resolveRoleViaAdminSdk(
@@ -158,20 +99,12 @@ async function resolveRoleViaAdminSdk(
 ): Promise<UserRole> {
   const { getAdminDb } = await import("@/lib/firebase/admin");
   const db = getAdminDb();
-  const [adminSnap, legacyUserSnap, userSnap] = await Promise.all([
+  const [adminSnap, userSnap] = await Promise.all([
     db.collection(ROLE_COLLECTION).doc(ADMIN_DOC).get(),
-    db.collection(ROLE_COLLECTION).doc(LEGACY_USER_DOC).get(),
     db.collection(USERS_COLLECTION).doc(uid).get(),
   ]);
 
-  return resolveRoleFromDocs(
-    uid,
-    email,
-    adminSnap.data(),
-    legacyUserSnap.data(),
-    userSnap.data(),
-    userSnap.exists,
-  );
+  return resolveRoleFromDocs(uid, email, adminSnap.data(), userSnap.data());
 }
 
 export async function resolveServerUserRole(

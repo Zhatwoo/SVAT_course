@@ -16,8 +16,15 @@ export default function AdminSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="tm-sidebar dashboard-sidebar hidden w-[280px] flex-col border-r border-outline-variant bg-surface-container-low py-md md:flex">
-      <nav className="flex-1 space-y-1">
+    <aside className="tm-sidebar dashboard-sidebar hidden w-[272px] flex-col py-4 md:flex">
+      <div className="mb-3 px-5">
+        <p className="text-label-sm font-semibold uppercase tracking-[0.16em] text-outline">
+          Admin
+        </p>
+        <p className="text-label-md font-semibold text-primary">Workspace</p>
+      </div>
+
+      <nav aria-label="Admin" className="flex-1 space-y-0.5">
         {LINKS.map((link) => {
           const active =
             pathname === link.href ||
@@ -25,19 +32,32 @@ export default function AdminSidebar() {
           return (
             <Link
               key={link.href}
-              className={`tm-sidebar-link flex items-center gap-md px-lg py-md transition-colors ${
+              aria-current={active ? "page" : undefined}
+              className={`tm-sidebar-link flex items-center gap-3 px-3 py-2.5 text-label-md transition-colors ${
                 active
-                  ? "border-l-4 border-secondary bg-surface-container-high font-bold text-secondary shadow-sm"
-                  : "border-l-4 border-transparent text-on-surface-variant hover:bg-surface-container hover:text-secondary"
+                  ? "bg-secondary-container font-semibold text-on-secondary-container"
+                  : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               }`}
               href={link.href}
             >
-              <span className="material-symbols-outlined">{link.icon}</span>
+              <span
+                className="material-symbols-outlined text-[22px]"
+                style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+              >
+                {link.icon}
+              </span>
               {link.label}
             </Link>
           );
         })}
       </nav>
+
+      <div className="mx-3 mt-4 rounded-2xl border border-outline-variant bg-surface-container-lowest p-3.5">
+        <p className="text-label-sm font-semibold text-on-surface">One Traders</p>
+        <p className="mt-0.5 text-label-sm text-on-surface-variant">
+          Administrator access
+        </p>
+      </div>
     </aside>
   );
 }

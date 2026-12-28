@@ -19,10 +19,10 @@ export async function POST(request: NextRequest) {
     );
 
     if (!accessCodeUsed) {
-      return NextResponse.json(
-        { enrolled: false, error: "No matching access code found for this account." },
-        { status: 404 },
-      );
+      return NextResponse.json({
+        enrolled: false,
+        error: "No matching access code found for this account.",
+      });
     }
 
     return NextResponse.json({ enrolled: true, accessCodeUsed });

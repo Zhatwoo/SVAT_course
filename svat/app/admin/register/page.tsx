@@ -162,7 +162,7 @@ export default function AdminRegisterPage() {
             <button
               className={`flex-1 rounded-md px-md py-sm font-label-md text-label-md transition-colors ${
                 tab === "new"
-                  ? "bg-secondary text-white"
+                  ? "bg-secondary text-on-secondary"
                   : "text-on-surface-variant hover:text-secondary"
               }`}
               onClick={() => {
@@ -177,7 +177,7 @@ export default function AdminRegisterPage() {
             <button
               className={`flex-1 rounded-md px-md py-sm font-label-md text-label-md transition-colors ${
                 tab === "promote"
-                  ? "bg-secondary text-white"
+                  ? "bg-secondary text-on-secondary"
                   : "text-on-surface-variant hover:text-secondary"
               }`}
               onClick={() => {
@@ -199,7 +199,7 @@ export default function AdminRegisterPage() {
                     Full Name
                   </label>
                   <input
-                    className="font-body-md w-full rounded-lg border border-outline-variant bg-surface-container-low px-md py-md outline-none focus:border-secondary focus:ring-2 focus:ring-secondary dark:border-outline dark:bg-surface-container"
+                    className="field-input px-4 py-3 text-body-md"
                     id="name"
                     name="name"
                     placeholder="Admin name"
@@ -214,7 +214,7 @@ export default function AdminRegisterPage() {
                   </label>
                   <input
                     autoComplete="email"
-                    className="font-body-md w-full rounded-lg border border-outline-variant bg-surface-container-low px-md py-md outline-none focus:border-secondary focus:ring-2 focus:ring-secondary dark:border-outline dark:bg-surface-container"
+                    className="field-input px-4 py-3 text-body-md"
                     id="email"
                     name="email"
                     placeholder="admin@example.com"
@@ -234,7 +234,7 @@ export default function AdminRegisterPage() {
                     <div className="relative">
                       <input
                         autoComplete="new-password"
-                        className="font-body-md w-full rounded-lg border border-outline-variant bg-surface-container-low px-md py-md pr-10 outline-none focus:border-secondary focus:ring-2 focus:ring-secondary dark:border-outline dark:bg-surface-container"
+                        className="field-input px-4 py-3 pr-10 text-body-md"
                         id="password"
                         minLength={6}
                         name="password"
@@ -264,7 +264,7 @@ export default function AdminRegisterPage() {
                     <div className="relative">
                       <input
                         autoComplete="new-password"
-                        className="font-body-md w-full rounded-lg border border-outline-variant bg-surface-container-low px-md py-md pr-10 outline-none focus:border-secondary focus:ring-2 focus:ring-secondary dark:border-outline dark:bg-surface-container"
+                        className="field-input px-4 py-3 pr-10 text-body-md"
                         id="confirm-password"
                         minLength={6}
                         name="confirm-password"
@@ -297,7 +297,7 @@ export default function AdminRegisterPage() {
                 )}
 
                 <button
-                  className="font-label-md w-full rounded-lg bg-secondary py-md text-label-md text-white transition-all hover:bg-on-secondary-fixed-variant disabled:opacity-80"
+                  className="font-label-md w-full rounded-lg bg-secondary py-md text-label-md text-on-secondary transition-all hover:opacity-90 disabled:opacity-80"
                   disabled={submitting || !firebaseReady}
                   type="submit"
                 >
@@ -319,7 +319,7 @@ export default function AdminRegisterPage() {
                     Email or UID
                   </label>
                   <input
-                    className="font-body-md w-full rounded-lg border border-outline-variant bg-surface-container-low px-md py-md outline-none focus:border-secondary focus:ring-2 focus:ring-secondary dark:border-outline dark:bg-surface-container"
+                    className="field-input px-4 py-3 text-body-md"
                     id="identifier"
                     name="identifier"
                     placeholder="user@example.com or Firebase UID"
@@ -340,7 +340,7 @@ export default function AdminRegisterPage() {
                 )}
 
                 <button
-                  className="font-label-md w-full rounded-lg bg-secondary py-md text-label-md text-white transition-all hover:bg-on-secondary-fixed-variant disabled:opacity-80"
+                  className="font-label-md w-full rounded-lg bg-secondary py-md text-label-md text-on-secondary transition-all hover:opacity-90 disabled:opacity-80"
                   disabled={submitting || !firebaseReady}
                   type="submit"
                 >

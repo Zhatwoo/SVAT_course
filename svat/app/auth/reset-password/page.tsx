@@ -113,7 +113,7 @@ export default function ResetPasswordPage() {
             Your password has been successfully reset.
           </p>
           <Link
-            className="inline-flex items-center gap-sm rounded-xl bg-secondary px-lg py-3.5 font-label-md text-label-md text-white shadow-lg shadow-secondary/20 transition-all hover:bg-on-secondary-fixed-variant"
+            className="inline-flex items-center gap-sm rounded-xl bg-secondary px-lg py-3.5 font-label-md text-label-md text-on-secondary shadow-sm transition-all hover:opacity-90"
             href="/auth/login"
           >
             <span className="material-symbols-outlined text-[18px]">login</span>
@@ -179,7 +179,7 @@ export default function ResetPasswordPage() {
           </div>
           <p className="font-body-md text-body-md text-on-surface-variant">{error}</p>
           <Link
-            className="inline-flex items-center gap-sm rounded-xl bg-secondary px-lg py-3.5 font-label-md text-label-md text-white shadow-lg shadow-secondary/20 transition-all hover:bg-on-secondary-fixed-variant"
+            className="inline-flex items-center gap-sm rounded-xl bg-secondary px-lg py-3.5 font-label-md text-label-md text-on-secondary shadow-sm transition-all hover:opacity-90"
             href="/auth/login"
           >
             <span className="material-symbols-outlined text-[18px]">login</span>
@@ -231,7 +231,7 @@ export default function ResetPasswordPage() {
             </span>
             <input
               autoComplete="new-password"
-              className="font-body-md w-full rounded-xl border border-outline-variant bg-surface-container-lowest py-3.5 pl-10 pr-10 text-body-md text-on-surface outline-none transition-all focus:border-secondary focus:ring-2 focus:ring-secondary/30 dark:bg-surface-container dark:border-outline"
+              className="field-input py-3.5 pl-10 pr-10 text-body-md"
               id="password"
               minLength={6}
               name="password"
@@ -262,7 +262,7 @@ export default function ResetPasswordPage() {
             </span>
             <input
               autoComplete="new-password"
-              className="font-body-md w-full rounded-xl border border-outline-variant bg-surface-container-lowest py-3.5 pl-10 pr-10 text-body-md text-on-surface outline-none transition-all focus:border-secondary focus:ring-2 focus:ring-secondary/30 dark:bg-surface-container dark:border-outline"
+              className="field-input py-3.5 pl-10 pr-10 text-body-md"
               id="confirm-password"
               minLength={6}
               name="confirm-password"
@@ -284,13 +284,13 @@ export default function ResetPasswordPage() {
         </div>
 
         <button
-          className="font-label-md w-full rounded-xl bg-secondary py-3.5 text-label-md text-white shadow-lg shadow-secondary/20 transition-all hover:bg-on-secondary-fixed-variant active:scale-[0.99] disabled:opacity-70"
+          className="font-label-md w-full rounded-xl bg-secondary py-3.5 text-label-md text-on-secondary shadow-sm transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-70"
           disabled={isLoading}
           type="submit"
         >
           {isLoading ? (
             <span className="flex items-center justify-center gap-2">
-              <svg className="h-5 w-5 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+              <svg className="h-5 w-5 animate-spin text-on-secondary" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path
                   className="opacity-75"

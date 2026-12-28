@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UserSecurityEventType } from "@/lib/types";
+import { trackWatched } from "@/lib/watch-limit";
 
 declare global {
   interface Window {
@@ -48,6 +49,9 @@ interface VideoPlayerProps {
   ) => void;
   onComplete?: () => void;
   onProgress?: (percent: number) => void;
+  /** While true the viewer cannot skip past the furthest point they have watched. */
+  lockSeek?: boolean;
+  watchedPercent?: number;
 }
 
 let apiReadyPromise: Promise<void> | null = null;
@@ -94,6 +98,8 @@ export default function VideoPlayer({
   onSecurityEvent,
   onComplete,
   onProgress,
+  lockSeek = false,
+  watchedPercent = 0,
 }: VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const nativeVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -113,6 +119,8 @@ export default function VideoPlayer({
   const isPlayingRef = useRef(false);
   const onSecurityEventRef = useRef(onSecurityEvent);
   const lastBlockAtRef = useRef(0);
+  const furthestRef = useRef(watchedPercent);
+  const lockSeekRef = useRef(lockSeek);
 
   const formatTime = useCallback((seconds: number) => {
     const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -120,6 +128,10 @@ export default function VideoPlayer({
     const secs = safe % 60;
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   }, []);
+
+  useEffect(() => {
+    lockSeekRef.current = lockSeek;
+  }, [lockSeek]);
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
@@ -144,6 +156,15 @@ export default function VideoPlayer({
     if (completedRef.current) return;
     completedRef.current = true;
     onCompleteRef.current?.();
+  }, []);
+
+  /** Returns the time to rewind to when `current` was skipped to, otherwise null. */
+  const skippedTo = useCallback((current: number, total: number) => {
+    if (!(total > 0)) return null;
+    const result = trackWatched(current, total, furthestRef.current);
+    if (lockSeekRef.current && result.rewindTo !== null) return result.rewindTo;
+    furthestRef.current = Math.max(furthestRef.current, (current / total) * 100);
+    return null;
   }, []);
 
   useEffect(() => {
@@ -179,8 +200,11 @@ export default function VideoPlayer({
         events: {
           onStateChange: (event) => {
             setIsPlaying(event.data === window.YT.PlayerState.PLAYING);
-            if (event.data === window.YT.PlayerState.ENDED) {
-              handleComplete();
+            if (event.data === window.YT.PlayerState.ENDED && playerRef.current) {
+              const total = playerRef.current.getDuration();
+              const rewindTo = skippedTo(total, total);
+              if (rewindTo === null) handleComplete();
+              else playerRef.current.seekTo(rewindTo, true);
             }
           },
           onReady: () => {
@@ -190,6 +214,7 @@ export default function VideoPlayer({
             if (progressIntervalRef.current) {
               clearInterval(progressIntervalRef.current);
             }
+            let ticks = 0;
             progressIntervalRef.current = setInterval(() => {
               if (!playerRef.current) return;
               const current = playerRef.current.getCurrentTime();
@@ -197,13 +222,18 @@ export default function VideoPlayer({
               setCurrentTime(current || 0);
               setDuration(duration || 0);
               if (duration > 0) {
+                const rewindTo = skippedTo(current, duration);
+                if (rewindTo !== null) {
+                  playerRef.current.seekTo(rewindTo, true);
+                  return;
+                }
                 const percent = (current / duration) * 100;
-                onProgressRef.current?.(percent);
+                if (++ticks % 5 === 0) onProgressRef.current?.(percent);
                 if (percent >= 90) {
                   handleComplete();
                 }
               }
-            }, 5000);
+            }, 1000);
           },
         },
       });
@@ -220,7 +250,7 @@ export default function VideoPlayer({
       playerRef.current?.destroy();
       playerRef.current = null;
     };
-  }, [videoId, secureUrl, handleComplete]);
+  }, [videoId, secureUrl, handleComplete, skippedTo]);
 
   useEffect(() => {
     if (!secureUrl) return;
@@ -234,6 +264,7 @@ export default function VideoPlayer({
       progressIntervalRef.current = null;
     }
 
+    let ticks = 0;
     progressIntervalRef.current = setInterval(() => {
       const video = nativeVideoRef.current;
       if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
@@ -241,12 +272,17 @@ export default function VideoPlayer({
       const total = video.duration;
       setCurrentTime(current);
       setDuration(total);
+      const rewindTo = skippedTo(current, total);
+      if (rewindTo !== null) {
+        video.currentTime = rewindTo;
+        return;
+      }
       const percent = (current / total) * 100;
-      onProgressRef.current?.(percent);
+      if (++ticks % 5 === 0) onProgressRef.current?.(percent);
       if (percent >= 90) {
         handleComplete();
       }
-    }, 5000);
+    }, 1000);
 
     return () => {
       if (progressIntervalRef.current) {
@@ -254,7 +290,7 @@ export default function VideoPlayer({
         progressIntervalRef.current = null;
       }
     };
-  }, [secureUrl, handleComplete]);
+  }, [secureUrl, handleComplete, skippedTo]);
 
   const handleTogglePlay = useCallback(() => {
     if (secureUrl) {
@@ -524,21 +560,28 @@ export default function VideoPlayer({
   }, [triggerCaptureBlock]);
 
   const handleSeek = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    let nextTime = Number(event.target.value);
+    if (!Number.isFinite(nextTime)) return;
+    // Count what has played since the last tick before clamping.
+    const clamp = (playedTo: number, total: number) => {
+      if (!lockSeekRef.current || !(total > 0)) return nextTime;
+      skippedTo(playedTo, total);
+      return Math.min(nextTime, (furthestRef.current / 100) * total);
+    };
+
     if (secureUrl) {
       const video = nativeVideoRef.current;
       if (!video) return;
-      const nextTime = Number(event.target.value);
-      if (!Number.isFinite(nextTime)) return;
+      nextTime = clamp(video.currentTime, video.duration);
       video.currentTime = nextTime;
-      setCurrentTime(nextTime);
-      return;
+    } else {
+      const player = playerRef.current;
+      if (!player) return;
+      nextTime = clamp(player.getCurrentTime(), player.getDuration());
+      player.seekTo(nextTime, true);
     }
-    if (!playerRef.current) return;
-    const nextTime = Number(event.target.value);
-    if (!Number.isFinite(nextTime)) return;
-    playerRef.current.seekTo(nextTime, true);
     setCurrentTime(nextTime);
-  }, [secureUrl]);
+  }, [secureUrl, skippedTo]);
 
   const isFullscreenActive = isViewportFullscreen || isNativeFullscreen;
 
@@ -563,7 +606,17 @@ export default function VideoPlayer({
             controls={false}
             controlsList="nodownload noplaybackrate noremoteplayback"
             disablePictureInPicture
-            onEnded={handleComplete}
+            onEnded={(event) => {
+              const video = event.currentTarget;
+              const rewindTo = skippedTo(video.duration, video.duration);
+              if (rewindTo === null) handleComplete();
+              else video.currentTime = rewindTo;
+            }}
+            onSeeking={(event) => {
+              const video = event.currentTarget;
+              const rewindTo = skippedTo(video.currentTime, video.duration);
+              if (rewindTo !== null) video.currentTime = rewindTo;
+            }}
             onLoadedMetadata={(event) => {
               setDuration(event.currentTarget.duration || 0);
             }}
@@ -599,13 +652,13 @@ export default function VideoPlayer({
         </div>
       )}
       <div className="absolute inset-0 z-[5]" aria-hidden="true" />
-      <div className="video-player-controls absolute inset-x-4 bottom-4 z-10 flex items-center gap-3 rounded-lg bg-black/60 px-3 py-2 text-white backdrop-blur-sm">
-        <span className="w-20 text-xs tabular-nums">
+      <div className="video-player-controls absolute inset-x-2 bottom-2 z-10 flex items-center gap-2 rounded-lg bg-black/60 px-3 py-1.5 sm:inset-x-4 sm:bottom-4 sm:gap-3 sm:py-2 text-white backdrop-blur-sm">
+        <span className="shrink-0 whitespace-nowrap text-xs tabular-nums">
           {formatTime(currentTime)} / {formatTime(duration)}
         </span>
         <input
           aria-label="Video progress"
-          className="h-1 w-full cursor-pointer accent-red-500"
+          className="h-1 min-w-0 flex-1 cursor-pointer accent-red-500"
           max={duration || 0}
           min={0}
           onChange={handleSeek}
@@ -615,7 +668,7 @@ export default function VideoPlayer({
         />
         <button
           aria-label={isPlaying ? "Pause video" : "Play video"}
-          className="rounded-full bg-black/40 p-2 text-white hover:bg-black/70"
+          className="flex shrink-0 rounded-full bg-black/40 p-2 text-white hover:bg-black/70"
           onClick={handleTogglePlay}
           type="button"
         >
@@ -625,7 +678,7 @@ export default function VideoPlayer({
         </button>
         <button
           aria-label="Toggle fullscreen"
-          className="rounded-full bg-black/40 p-2 text-white hover:bg-black/70"
+          className="flex shrink-0 rounded-full bg-black/40 p-2 text-white hover:bg-black/70"
           onClick={handleFullscreen}
           type="button"
         >

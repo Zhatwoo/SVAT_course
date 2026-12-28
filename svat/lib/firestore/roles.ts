@@ -1,4 +1,5 @@
 import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from "firebase/firestore";
+import { isAdminMember } from "../auth/admin-member";
 import { getClientDb } from "../firebase/client";
 import type { UserRole } from "../types";
 
@@ -6,71 +7,22 @@ const ROLE_COLLECTION = "role";
 const ADMIN_DOC = "admin";
 const USERS_COLLECTION = "users";
 
-/** Legacy single-doc registry (role/user). Kept for backward compatibility only. */
-const LEGACY_USER_DOC = "user";
-
-function collectIdentifiers(data: Record<string, unknown> | undefined): Set<string> {
-  const ids = new Set<string>();
-  if (!data) return ids;
-
-  for (const key of ["members", "uids", "emails", "admin", "user"] as const) {
-    const value = data[key];
-    if (typeof value === "string" && value.trim()) {
-      ids.add(value.trim().toLowerCase());
-      continue;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item === "string" && item.trim()) {
-          ids.add(item.trim().toLowerCase());
-        }
-      }
-      continue;
-    }
-    if (value && typeof value === "object") {
-      for (const mapKey of Object.keys(value as Record<string, unknown>)) {
-        if (mapKey.trim()) ids.add(mapKey.trim().toLowerCase());
-      }
-    }
-  }
-
-  return ids;
-}
-
-function matchesRole(
-  data: Record<string, unknown> | undefined,
-  uid: string,
-  email?: string | null,
-) {
-  const ids = collectIdentifiers(data);
-  if (ids.has(uid.toLowerCase())) return true;
-  if (email && ids.has(email.trim().toLowerCase())) return true;
-  return false;
-}
-
 export async function resolveUserRole(
   uid: string,
   email?: string | null,
 ): Promise<UserRole> {
   try {
     const db = getClientDb();
-    const [adminSnap, legacyUserSnap, userSnap] = await Promise.all([
+    const [adminSnap, userSnap] = await Promise.all([
       getDoc(doc(db, ROLE_COLLECTION, ADMIN_DOC)),
-      getDoc(doc(db, ROLE_COLLECTION, LEGACY_USER_DOC)),
       getDoc(doc(db, USERS_COLLECTION, uid)),
     ]);
 
-    if (matchesRole(adminSnap.data(), uid, email)) {
+    if (
+      isAdminMember(adminSnap.data(), uid, email) ||
+      userSnap.data()?.role === "admin"
+    ) {
       return "admin";
-    }
-
-    const userData = userSnap.data();
-    if (userData?.role === "admin") {
-      return "admin";
-    }
-
-    if (userSnap.exists() || matchesRole(legacyUserSnap.data(), uid, email)) {
-      return "student";
     }
   } catch {
     // Fall back to student if role documents are missing or rules block reads.

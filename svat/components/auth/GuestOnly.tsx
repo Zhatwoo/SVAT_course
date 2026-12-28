@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { setSessionCookie } from "@/lib/firebase/auth";
 
 function AuthGateLoading({ label = "Loading..." }: { label?: string }) {
   return (
@@ -14,63 +16,67 @@ function AuthGateLoading({ label = "Loading..." }: { label?: string }) {
   );
 }
 
-const CHECK_TIMEOUT_MS = 5000;
-
+/**
+ * Guest-only gate for /auth/* pages.
+ *
+ * - Unauthenticated: render the login/signup form immediately.
+ * - Authenticated: make sure the server session cookie exists, then redirect to
+ *   the right dashboard. Waiting for the cookie avoids a bounce from the proxy.
+ */
 export function GuestOnly({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
+  const { user, loading, firebaseReady } = useAuth();
   const [redirecting, setRedirecting] = useState(false);
-  const resolvedRef = useRef(false);
+  const [syncFailed, setSyncFailed] = useState(false);
+  const attemptedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function checkSession(force = false) {
-      if (cancelled || resolvedRef.current) return;
-
-      try {
-        const response = await fetch("/api/auth/session", {
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-
-        if (response.ok) {
-          const session = (await response.json()) as { role?: string };
-          resolvedRef.current = true;
-          setRedirecting(true);
-          router.replace(session.role === "admin" ? "/admin" : "/user");
-          return;
-        }
-
-        if (!force) return;
-        resolvedRef.current = true;
-        setReady(true);
-      } catch {
-        if (!cancelled && !resolvedRef.current) {
-          resolvedRef.current = true;
-          setReady(true);
-        }
-      }
+    if (!firebaseReady || !user) {
+      attemptedUidRef.current = null;
+      setSyncFailed(false);
+      return;
     }
 
-    const timeout = setTimeout(() => {
-      void checkSession(true);
-    }, CHECK_TIMEOUT_MS);
+    if (attemptedUidRef.current === user.uid) return;
+    attemptedUidRef.current = user.uid;
 
-    void checkSession(false);
+    let cancelled = false;
+    setSyncFailed(false);
+
+    setSessionCookie(user)
+      .then((role) => {
+        if (cancelled) return;
+        setRedirecting(true);
+        window.location.replace(role === "admin" ? "/admin" : "/user");
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.warn("Could not sync server session:", error);
+        attemptedUidRef.current = null;
+        setSyncFailed(true);
+      });
 
     return () => {
       cancelled = true;
-      clearTimeout(timeout);
     };
-  }, [router]);
+  }, [firebaseReady, user, router]);
 
-  if (redirecting) {
-    return <AuthGateLoading label="Redirecting..." />;
+  if (!firebaseReady) {
+    return <>{children}</>;
   }
 
-  if (!ready) {
+  // Waiting for Firebase to restore (or confirm the absence of) a session.
+  if (loading && !user) {
     return <AuthGateLoading />;
+  }
+
+  if (user) {
+    if (syncFailed) {
+      return <>{children}</>;
+    }
+    return (
+      <AuthGateLoading label={redirecting ? "Redirecting..." : "Loading..."} />
+    );
   }
 
   return <>{children}</>;

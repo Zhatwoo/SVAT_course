@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { setSessionCookie } from "@/lib/firebase/auth";
+import { resolveUserRole } from "@/lib/firestore/roles";
 
 function AuthGateLoading({ label = "Loading..." }: { label?: string }) {
   return (
@@ -14,66 +17,72 @@ function AuthGateLoading({ label = "Loading..." }: { label?: string }) {
   );
 }
 
-const CHECK_TIMEOUT_MS = 5000;
-
 /** Redirect logged-in admins away from the admin login page. */
 export function AdminGuestOnly({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
+  const { user, loading, firebaseReady } = useAuth();
   const [redirecting, setRedirecting] = useState(false);
-  const resolvedRef = useRef(false);
+  const [checked, setChecked] = useState(false);
+  const attemptedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function checkSession(force = false) {
-      if (cancelled || resolvedRef.current) return;
-
-      try {
-        const response = await fetch("/api/auth/session", {
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-
-        if (response.ok) {
-          const session = (await response.json()) as { role?: string };
-          if (session.role === "admin") {
-            resolvedRef.current = true;
-            setRedirecting(true);
-            router.replace("/admin");
-            return;
-          }
-        }
-
-        if (!force) return;
-        resolvedRef.current = true;
-        setReady(true);
-      } catch {
-        if (!cancelled && !resolvedRef.current) {
-          resolvedRef.current = true;
-          setReady(true);
-        }
-      }
+    if (!firebaseReady || !user) {
+      attemptedUidRef.current = null;
+      setChecked(false);
+      return;
     }
 
-    const timeout = setTimeout(() => {
-      void checkSession(true);
-    }, CHECK_TIMEOUT_MS);
+    if (attemptedUidRef.current === user.uid) return;
+    attemptedUidRef.current = user.uid;
 
-    void checkSession(false);
+    let cancelled = false;
+    setChecked(false);
+
+    void (async () => {
+      try {
+        const role = await resolveUserRole(user.uid, user.email);
+        if (cancelled) return;
+
+        if (role !== "admin") {
+          // Signed in as a student: show the admin login form (they can sign in
+          // with an admin account, which replaces the current Firebase user).
+          setChecked(true);
+          return;
+        }
+
+        const sessionRole = await setSessionCookie(user);
+        if (cancelled) return;
+
+        if (sessionRole === "admin") {
+          setRedirecting(true);
+          window.location.replace("/admin");
+        } else {
+          setChecked(true);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        console.warn("Admin guest session check failed:", error);
+        setChecked(true);
+      }
+    })();
 
     return () => {
       cancelled = true;
-      clearTimeout(timeout);
     };
-  }, [router]);
+  }, [firebaseReady, user, router]);
 
-  if (redirecting) {
-    return <AuthGateLoading label="Redirecting to admin dashboard..." />;
+  if (!firebaseReady) {
+    return <>{children}</>;
   }
 
-  if (!ready) {
+  if (loading && !user) {
     return <AuthGateLoading />;
+  }
+
+  if (user && !checked) {
+    return (
+      <AuthGateLoading label={redirecting ? "Redirecting..." : "Loading..."} />
+    );
   }
 
   return <>{children}</>;

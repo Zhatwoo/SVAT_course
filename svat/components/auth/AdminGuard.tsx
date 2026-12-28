@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
+import { clearServerSession } from "@/lib/firebase/auth";
 import { getClientAuth, isFirebaseConfigured } from "@/lib/firebase/client";
+import type { User } from "firebase/auth";
 
 function AdminLoadingScreen() {
   return (
@@ -15,83 +17,52 @@ function AdminLoadingScreen() {
   );
 }
 
-const ADMIN_CHECK_TIMEOUT_MS = 8000;
+function getLiveUser(): User | null {
+  if (typeof window === "undefined" || !isFirebaseConfigured()) return null;
+  return getClientAuth().currentUser;
+}
 
 export function AdminGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
-  const resolvedRef = useRef(false);
+  const { user, role, loading, firebaseReady } = useAuth();
+  const liveUser = firebaseReady ? getLiveUser() : null;
+  const effectiveUser = user ?? liveUser;
+  const resolvingAuth = loading && !effectiveUser;
 
   useEffect(() => {
-    if (!isFirebaseConfigured()) {
-      setReady(true);
-      return;
+    if (!firebaseReady || resolvingAuth) return;
+
+    if (!effectiveUser) {
+      // Clear any stale server session before heading to the admin login page
+      // so the proxy does not bounce us straight back to /admin.
+      let cancelled = false;
+      void (async () => {
+        await clearServerSession();
+        if (!cancelled) router.replace("/admin/login?next=/admin");
+      })();
+      return () => {
+        cancelled = true;
+      };
     }
 
-    let cancelled = false;
-
-    async function verifyAdminAccess(force = false) {
-      if (cancelled || resolvedRef.current) return;
-
-      const firebaseUser = getClientAuth().currentUser;
-      if (!firebaseUser && !force) {
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/auth/session", {
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-
-        if (!response.ok) {
-          resolvedRef.current = true;
-          router.replace("/admin/login?next=/admin");
-          return;
-        }
-
-        const session = (await response.json()) as { role?: string };
-        if (session.role !== "admin") {
-          resolvedRef.current = true;
-          router.replace("/user");
-          return;
-        }
-
-        if (!firebaseUser) {
-          resolvedRef.current = true;
-          router.replace("/admin/login?next=/admin");
-          return;
-        }
-
-        resolvedRef.current = true;
-        setReady(true);
-      } catch {
-        if (!cancelled && !resolvedRef.current) {
-          resolvedRef.current = true;
-          router.replace("/admin/login?next=/admin");
-        }
-      }
+    if (role !== null && role !== "admin") {
+      router.replace("/user");
     }
+  }, [firebaseReady, resolvingAuth, effectiveUser, role, router]);
 
-    const timeout = setTimeout(() => {
-      void verifyAdminAccess(true);
-    }, ADMIN_CHECK_TIMEOUT_MS);
+  if (!firebaseReady) {
+    return <>{children}</>;
+  }
 
-    const unsubscribe = onAuthStateChanged(getClientAuth(), (firebaseUser) => {
-      if (firebaseUser) {
-        clearTimeout(timeout);
-        void verifyAdminAccess(true);
-      }
-    });
+  if (resolvingAuth) {
+    return <AdminLoadingScreen />;
+  }
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-      unsubscribe();
-    };
-  }, [router]);
+  if (!effectiveUser) {
+    return <AdminLoadingScreen />;
+  }
 
-  if (!ready) {
+  if (role === null || role !== "admin") {
     return <AdminLoadingScreen />;
   }
 

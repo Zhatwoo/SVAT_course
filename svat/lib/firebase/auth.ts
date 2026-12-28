@@ -19,6 +19,7 @@ import {
   FIREBASE_SETUP_MESSAGE,
 } from "./client";
 import { resolveUserRole } from "../firestore/roles";
+import type { UserRole } from "../types";
 import {
   bindAccessCodeToAccount,
   normalizeAccessCode,
@@ -27,6 +28,25 @@ import {
   verifyAccessCode,
   verifyUserAccessCode,
 } from "../firestore/accessCodes";
+
+/** Best-effort profile/enrollment work must never block a successful login. */
+const LOGIN_ENRICH_TIMEOUT_MS = 4000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 function expireLegacyCookie(name: string) {
   if (typeof document === "undefined") return;
@@ -37,9 +57,16 @@ function expireLegacyCookie(name: string) {
  * Establish the server-side session. The session cookie is minted, signed, and
  * set as httpOnly by the server so the client can never forge it. We only send
  * a freshly-issued Firebase ID token for the server to verify.
+ *
+ * Resolves with the role embedded in the new server session.
  */
-export async function syncSessionToServer(user: User) {
-  const idToken = await user.getIdToken(true);
+let inFlightSessionSync: {
+  uid: string;
+  promise: Promise<"admin" | "student">;
+} | null = null;
+
+async function performSessionSync(user: User): Promise<"admin" | "student"> {
+  const idToken = await user.getIdToken();
 
   const response = await fetch("/api/auth/session", {
     method: "POST",
@@ -48,14 +75,53 @@ export async function syncSessionToServer(user: User) {
     credentials: "same-origin",
   });
 
+  const data = (await response.json().catch(() => null)) as
+    | { error?: string; role?: string }
+    | null;
+
   if (!response.ok) {
-    const data = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new Error(data?.error ?? "Failed to establish session");
+  }
+
+  // Confirm the browser actually stored the httpOnly cookie. Without this,
+  // a rejected cookie (e.g. Secure cookie on plain HTTP) would leave the
+  // client authenticated while the proxy keeps bouncing protected routes.
+  const verification = await fetch("/api/auth/session", {
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  const verified = (await verification.json().catch(() => null)) as
+    | { authenticated?: boolean }
+    | null;
+
+  if (!verification.ok || !verified?.authenticated) {
+    throw new Error(
+      "Your session could not be saved in this browser. Please try again.",
+    );
+  }
+
+  return data?.role === "admin" ? "admin" : "student";
+}
+
+export async function syncSessionToServer(user: User): Promise<"admin" | "student"> {
+  if (inFlightSessionSync && inFlightSessionSync.uid === user.uid) {
+    return inFlightSessionSync.promise;
+  }
+
+  const promise = performSessionSync(user);
+  inFlightSessionSync = { uid: user.uid, promise };
+
+  try {
+    return await promise;
+  } finally {
+    if (inFlightSessionSync?.promise === promise) {
+      inFlightSessionSync = null;
+    }
   }
 }
 
-export async function setSessionCookie(user: User) {
-  await syncSessionToServer(user);
+export async function setSessionCookie(user: User): Promise<"admin" | "student"> {
+  return syncSessionToServer(user);
 }
 
 export function clearSessionCookie() {
@@ -159,12 +225,17 @@ export async function signUp(
   }
 }
 
+export interface SignInResult {
+  user: User;
+  role: UserRole;
+}
+
 export async function signIn(
   email: string,
   password: string,
   accessCode?: string,
   options?: { requireAccessCode?: boolean },
-) {
+): Promise<SignInResult> {
   if (!isFirebaseConfigured()) {
     throw new Error(FIREBASE_SETUP_MESSAGE);
   }
@@ -191,14 +262,33 @@ export async function signIn(
     password,
   );
 
-  try {
-    const role = await resolveUserRole(credential.user.uid, credential.user.email);
+  // Establish the server-side session before anything else. The proxy protects
+  // /user and /admin using this cookie, so a failure here must surface to the
+  // user rather than silently redirecting into a login <-> dashboard bounce.
+  const sessionRole = await setSessionCookie(credential.user);
 
-    if (requireAccessCode && role !== "admin") {
-      await verifyUserAccessCode(credential.user.uid, normalizedCode);
-    }
+  // Firebase auth and the server session are now established. Everything
+  // below is best-effort and time-bounded so Firestore hiccups cannot block the
+  // user from reaching the dashboard. Firestore rules still enforce enrollment.
+  const role = await withTimeout(
+    resolveUserRole(credential.user.uid, credential.user.email),
+    LOGIN_ENRICH_TIMEOUT_MS,
+    sessionRole,
+  ).catch(() => sessionRole);
 
-    try {
+  if (requireAccessCode && role !== "admin") {
+    await withTimeout(
+      verifyUserAccessCode(credential.user.uid, normalizedCode),
+      LOGIN_ENRICH_TIMEOUT_MS,
+      undefined,
+    ).catch((error) => {
+      // Non-fatal: enrollment is enforced by Firestore rules downstream.
+      console.warn("Access code verification best-effort failed:", error);
+    });
+  }
+
+  await withTimeout(
+    (async () => {
       await ensureUserProfile(
         credential.user,
         undefined,
@@ -210,31 +300,15 @@ export async function signIn(
           saveStudentAccessCodeHint(normalizedCode);
         }
       }
-    } catch {
-      // Login should still succeed even if profile write fails.
-    }
+    })(),
+    LOGIN_ENRICH_TIMEOUT_MS,
+    undefined,
+  ).catch((error) => {
+    // Login should still succeed even if profile/enrollment writes fail.
+    console.warn("Profile/enrollment sync best-effort failed:", error);
+  });
 
-    try {
-      await setSessionCookie(credential.user);
-    } catch (sessionError) {
-      const message =
-        sessionError instanceof Error
-          ? sessionError.message
-          : "Failed to establish server session.";
-      throw new Error(message);
-    }
-
-    return credential.user;
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Login failed. Please try again.";
-
-    if (getClientAuth().currentUser) {
-      await firebaseSignOut(getClientAuth());
-    }
-    await clearServerSession();
-    throw new Error(message);
-  }
+  return { user: credential.user, role };
 }
 
 export async function resetPassword(email: string) {
